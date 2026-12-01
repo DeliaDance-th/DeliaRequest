@@ -3420,3 +3420,19 @@ button.pl-sync-status:hover {
 .list-add-main {
   white-space: nowrap;
 }
+
+/* เลขเวอร์ชันมุมล่างซ้าย (เฉพาะแอดมิน) */
+.app-version {
+  position: fixed;
+  left: 8px;
+  bottom: 6px;
+  z-index: 50;
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  background: rgba(255, 255, 255, 0.75);
+  padding: 2px 8px;
+  border-radius: 999px;
+  pointer-events: none;
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+}

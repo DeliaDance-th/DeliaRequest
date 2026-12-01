@@ -292,6 +292,9 @@ const translations = {
     pool_search_none: "ไม่พบเพลงที่ตรงกับ \"{q}\"",
     move_title: "ย้ายเพลงไปที่...",
     move_top: "ขึ้นบนสุดของลิสต์นี้",
+    move_insert_above: "แทรกเพลงเหนือเพลงนี้",
+    list_insert_heading: "แทรกเพลงเหนือเพลงที่เลือก",
+    list_insert_target: "{list} · เหนือ \"{song}\"",
     move_bottom: "ลงล่างสุดของลิสต์นี้",
     move_here: "อยู่ที่นี่",
     move_done: "ย้าย \"{song}\" ไปที่ {list} แล้ว",
@@ -723,6 +726,9 @@ const translations = {
     pool_search_none: "No songs match \"{q}\"",
     move_title: "Move song to...",
     move_top: "Move to top of this list",
+    move_insert_above: "Insert a song above this one",
+    list_insert_heading: "Insert above the selected song",
+    list_insert_target: "{list} · above \"{song}\"",
     move_bottom: "Move to bottom of this list",
     move_here: "Current",
     move_done: "Moved \"{song}\" to {list}",
@@ -1098,6 +1104,10 @@ function formatTime(dtStr) {
 // ==========================================
 let userUUID = localStorage.getItem("delia_uuid") || "";
 let userName = localStorage.getItem("delia_username") || "";
+// เลขเวอร์ชันของเว็บ (โชว์มุมล่างซ้ายเฉพาะแอดมิน) — ขยับเลขทุกครั้งที่ปล่อยของใหม่
+const APP_VERSION = "1.1.0";
+const APP_BUILD = "2026-12-01";
+
 let isAdminLoggedIn = localStorage.getItem("delia_role") === "Admin";
 let isDevLoggedIn = localStorage.getItem("delia_role") === "Developer";
 let pendingEmail = "";
@@ -3337,6 +3347,7 @@ function applyTypeFixes() {
 function checkQuotaAndOpenModal() {
   if (!userUUID) return openModal("welcomeModal");
   plAddTarget = null;
+  plInsertRef = null;
 
   const maxQuota = parseInt(activeEvent.quota) || 3;
 
@@ -3471,10 +3482,12 @@ function refreshPoolIfNeeded() {
   currentSongs.forEach((s) => {
     if (s.status !== "Played" && !existingIds.has(s.id)) {
       last = createPlaylistItem(s);
-      (target || pool).appendChild(last);
+      if (target) plPutInZone(target, last);
+      else pool.appendChild(last);
     }
   });
   plAddTarget = null;
+  plInsertRef = null;
   updateListCounts();
   if (last && target) flashPlaylistItem(last);
 }
@@ -4771,6 +4784,11 @@ function openMoveSong(item) {
       <button type="button" class="btn btn-outline btn-sm" onclick="editSongFromMove()"><i class="fa-solid fa-pen"></i> ${escapeHTML(t("move_edit_song"))}</button>
     </div>`;
   }
+  if (from && from.id && from.id !== "list-trash") {
+    html += `<div class="move-row">
+      <button type="button" class="btn btn-primary btn-sm" onclick="insertSongAbove()"><i class="fa-solid fa-arrow-turn-up"></i> ${escapeHTML(t("move_insert_above"))}</button>
+    </div>`;
+  }
   if (from && from.querySelectorAll(".playlist-item").length > 1) {
     html += `<div class="move-row">
       <button type="button" class="btn btn-outline btn-sm" onclick="moveSongWithin('top')"><i class="fa-solid fa-arrow-up"></i> ${escapeHTML(t("move_top"))}</button>
@@ -5272,6 +5290,15 @@ function restoreFromTrash(i) {
 // ปุ่ม + บนหัวลิสต์: เพิ่มเพลงลงลิสต์นี้ตรง ๆ (ไม่ต้องไปเลื่อนหาในกองกลาง)
 // ==========================================
 let plAddTarget = null; // id ของ drop-zone ที่เพลงใหม่จะถูกใส่
+// เพลงที่เลือกไว้สำหรับ "แทรกเหนือเพลงนี้" (null = ต่อท้ายลิสต์ตามปกติ)
+let plInsertRef = null;
+
+// ใส่เพลงลงลิสต์: ถ้ามีจุดแทรกอยู่ในลิสต์เดียวกัน ให้วางเหนือเพลงนั้น ไม่งั้นต่อท้าย
+function plPutInZone(zone, el) {
+  const ref = plInsertRef;
+  if (ref && ref !== el && ref.isConnected && ref.parentElement === zone) zone.insertBefore(el, ref);
+  else zone.appendChild(el);
+}
 
 function plAddTargetZone() {
   if (!plAddTarget || currentViewId !== "playlist") return null;
@@ -5298,7 +5325,7 @@ function placeSongInZone(song, zone) {
     (x) => x.dataset.id === String(song.id),
   );
   if (!el) el = createPlaylistItem(song);
-  zone.appendChild(el);
+  plPutInZone(zone, el);
   el.classList.remove("pool-hide");
   return el;
 }
@@ -5309,6 +5336,7 @@ function placeExistingInTarget(song) {
   if (!zone) return false;
   const el = placeSongInZone(song, zone);
   plAddTarget = null;
+  plInsertRef = null;
   updateListCounts();
   closeModal("addSongModal");
   flashPlaylistItem(el);
@@ -5320,13 +5348,29 @@ function placeExistingInTarget(song) {
   return true;
 }
 
-function openListAddMenu(zoneId) {
+function openListAddMenu(zoneId, insertBefore) {
   const zone = document.getElementById(zoneId);
   if (!zone) return;
   plAddTarget = zoneId;
+  plInsertRef = insertBefore && insertBefore.parentElement === zone ? insertBefore : null;
   const nameEl = document.getElementById("list-add-name");
-  if (nameEl) nameEl.textContent = zoneLabel(zone);
+  if (nameEl)
+    nameEl.textContent = plInsertRef
+      ? t("list_insert_target", { list: zoneLabel(zone), song: plInsertRef.dataset.name })
+      : zoneLabel(zone);
+  const head = document.getElementById("list-add-heading");
+  if (head) head.textContent = t(plInsertRef ? "list_insert_heading" : "list_add_heading");
   openModal("listAddModal");
+}
+
+// จากเมนูแตะเพลง: แทรกเพลงใหม่ (หรือเพลงจากงานเก่า) ไว้เหนือเพลงที่เลือก
+function insertSongAbove() {
+  const el = moveSongEl;
+  const zone = el ? el.closest(".drop-zone") : null;
+  if (!zone || !zone.id) return;
+  closeModal("moveSongModal");
+  moveSongEl = null;
+  openListAddMenu(zone.id, el);
 }
 
 function listAddNewSong() {
@@ -5336,22 +5380,24 @@ function listAddNewSong() {
 
 function listAddFromOld() {
   const zoneId = plAddTarget;
+  const ref = plInsertRef;
   closeModal("listAddModal");
-  openOldPoolModal(zoneId);
+  openOldPoolModal(zoneId, ref);
 }
 
 // ==========================================
 // คลังเพลงงานเก่า: เปิดดูเพลงที่เคยขอในงานก่อน ๆ แล้วดึงเข้ามาในงานนี้
 // เพลงที่ดึงมาถูกเพิ่มเป็นเพลงของแอดมิน (AdminOnly ไม่โชว์ในหน้าโหวต)
 // ==========================================
-const oldPool = { eventId: "", songs: [], selected: new Set(), cache: {}, busy: false };
+const oldPool = { eventId: "", songs: [], selected: new Set(), cache: {}, busy: false, insertRef: null };
 
 function eventTime(e) {
   const d = new Date(e.date);
   return isNaN(d) ? 0 : d.getTime();
 }
 
-function openOldPoolModal(targetZoneId) {
+function openOldPoolModal(targetZoneId, insertBefore) {
+  oldPool.insertRef = targetZoneId && insertBefore ? insertBefore : null;
   const evSel = document.getElementById("old-pool-event");
   const past = currentEvents
     .filter((e) => activeEvent && e.id !== activeEvent.id)
@@ -5383,6 +5429,7 @@ function openOldPoolModal(targetZoneId) {
       ? targetZoneId
       : "list-pool";
   plAddTarget = null;
+  plInsertRef = null;
 
   document.getElementById("old-pool-search").value = "";
   oldPool.selected.clear();
@@ -5522,11 +5569,14 @@ function importOldPoolSongs() {
   const finish = () => {
     oldPool.busy = false;
     let last = null;
+    plInsertRef = oldPool.insertRef; // วางเหนือเพลงที่เลือก ถ้ายังเลือกลิสต์เดิมอยู่
     picked.forEach((s) => {
       const mine = findDuplicateSong(s.link, s.name, null);
       if (mine) last = placeSongInZone(mine, zone);
     });
+    oldPool.insertRef = null;
     plAddTarget = null;
+    plInsertRef = null;
     refreshPoolIfNeeded(); // เพลงอื่นที่เพิ่งมีคนขอเข้ามา (ถ้ามี) ไปกองกลางตามปกติ
     filterPool();
     oldPool.selected.clear();
@@ -6566,7 +6616,7 @@ function closeAdminFeedbackModal() {
 }
 
 function openAdminAddSongModal(keepTarget) {
-  if (keepTarget !== true) plAddTarget = null;
+  if (keepTarget !== true) plAddTarget = plInsertRef = null;
   ["song-link", "song-name", "song-artist", "song-start", "song-end"].forEach(
     (id) => {
       const el = document.getElementById(id);
@@ -7043,3 +7093,11 @@ function processAndRenderGlobalLeaderboard(songs, memberMap) {
 
   renderMyRank(leaderboardData);
 }
+
+// เลขเวอร์ชันมุมล่างซ้าย (กล่องนี้เป็น admin-only จึงเห็นเฉพาะแอดมิน)
+function showAppVersion() {
+  const el = document.getElementById("app-version");
+  if (el) el.textContent = `v${APP_VERSION} · ${APP_BUILD}`;
+}
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", showAppVersion);
+else showAppVersion();

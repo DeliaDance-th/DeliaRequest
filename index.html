@@ -1843,7 +1843,7 @@
         ></i>
         <h3 style="margin-top: 0; text-align: center">
           <i class="fa-solid fa-plus"></i>
-          <span data-i18n="list_add_heading">เพิ่มเพลงลงลิสต์</span>
+          <span id="list-add-heading" data-i18n="list_add_heading">เพิ่มเพลงลงลิสต์</span>
         </h3>
         <p
           id="list-add-name"
@@ -1868,6 +1868,9 @@
         </div>
       </div>
     </div>
+
+    <!-- เลขเวอร์ชัน (เห็นเฉพาะแอดมิน) -->
+    <div class="app-version admin-only hidden" id="app-version" aria-hidden="true"></div>
 
     <!-- กองกลางงานเก่า: ดึงเพลงจากงานก่อน ๆ เข้ามาในงานนี้ -->
     <div class="modal-overlay" id="oldPoolModal">
