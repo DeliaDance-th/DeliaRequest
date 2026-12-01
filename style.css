@@ -1984,6 +1984,45 @@ input.form-control.flatpickr-input[readonly] {
 .dynamic-category.collapsed .list-toggle i {
   transform: rotate(-90deg);
 }
+/* แถบจับสำหรับลากย้ายทั้งลิสต์ (ลากได้ทันที ไม่ต้องกดค้าง) */
+.dynamic-category .list-col-header {
+  padding-top: 18px;
+}
+.list-drag-handle {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 64px;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  opacity: 0.55;
+  cursor: grab;
+  border-radius: 0 0 8px 8px;
+  touch-action: none;
+  transition: opacity 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+.list-drag-handle:hover {
+  opacity: 1;
+  color: var(--primary);
+  background: var(--primary-light);
+}
+.list-drag-handle:active {
+  cursor: grabbing;
+}
+.list-drag-handle i {
+  font-size: 0.85rem;
+  pointer-events: none;
+}
+.dynamic-category .list-toggle {
+  top: 16px;
+}
+.dynamic-category .list-count {
+  top: 18px;
+}
 .list-count {
   position: absolute;
   right: 10px;
@@ -2421,6 +2460,14 @@ body.pl-dragging .dynamic-category.collapsed .drop-zone .playlist-item {
   .list-toggle {
     width: 36px;
     height: 36px;
+  }
+  .list-drag-handle {
+    width: 88px;
+    height: 22px;
+    opacity: 0.8;
+  }
+  .dynamic-category .list-col-header {
+    padding-top: 22px;
   }
 }
 @media (max-width: 768px) {

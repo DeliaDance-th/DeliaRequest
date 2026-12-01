@@ -427,7 +427,8 @@ const translations = {
     song_deleted: "ลบเพลงเรียบร้อยค่ะ",
     category_name: "ชื่อหมวดหมู่",
     category_rename: "เปลี่ยนชื่อหมวดหมู่",
-    category_drag_hint: "กดค้าง 2 วินาทีเพื่อย้ายตำแหน่งหมวดหมู่",
+    category_drag_hint: "ลากแถบด้านบนเพื่อย้ายทั้งลิสต์ (หรือกดค้างที่หัวลิสต์ 2 วินาที)",
+    list_drag_handle: "ลากเพื่อย้ายทั้งลิสต์",
     confirm_delete: "ยืนยันการลบ",
     delete_cat_msg: "เพลงในหมวดนี้จะถูกย้ายกลับไปกองกลางทั้งหมด ยืนยันหรือไม่?",
     refetch_title: "ดึงข้อมูลใหม่",
@@ -857,7 +858,8 @@ const translations = {
     song_deleted: "Song deleted.",
     category_name: "Category name",
     category_rename: "Rename category",
-    category_drag_hint: "Press and hold for 2 seconds to reorder",
+    category_drag_hint: "Drag the grip at the top to move the whole list (or press and hold the header for 2 seconds)",
+    list_drag_handle: "Drag to move the whole list",
     confirm_delete: "Confirm Delete",
     delete_cat_msg:
       "All songs in this category will be moved back to the pool. Continue?",
@@ -4092,6 +4094,7 @@ function createCategoryBox(title) {
   if (startCollapsed) col.classList.add("collapsed");
   col.innerHTML = `
     <div class="list-col-header" title="${t("category_drag_hint")}">
+      <span class="list-drag-handle" title="${escapeHTML(t("list_drag_handle"))}" aria-label="${escapeHTML(t("list_drag_handle"))}"><i class="fa-solid fa-grip-lines"></i></span>
       <button type="button" class="list-toggle" aria-expanded="${!startCollapsed}" title="${escapeHTML(t("toggle_list"))}" onclick="toggleCategory('${safeId}')"><i class="fa-solid fa-chevron-down"></i></button>
       <span class="list-count">0</span>
       <h3>${escapeHTML(title)}</h3>
@@ -4241,7 +4244,22 @@ function initSortables() {
   sortableLists = [];
   if (boardSortable) boardSortable.destroy();
 
-  boardSortable = new Sortable(document.getElementById("dynamic-board"), {
+  const board = document.getElementById("dynamic-board");
+  // จับที่แถบจับ (grip) = ลากทั้งลิสต์ได้ทันที / จับที่หัวลิสต์ตรงอื่น = ต้องกดค้าง 2 วินาทีเหมือนเดิม
+  // (ฟังแบบ capture เพื่อปรับ delay ก่อน Sortable เริ่มนับเวลา)
+  if (!board.dataset.gripBound) {
+    board.dataset.gripBound = "1";
+    const pickDelay = (e) => {
+      if (!boardSortable) return;
+      const onGrip = e.target.closest && e.target.closest(".list-drag-handle");
+      boardSortable.option("delay", onGrip ? (IS_TOUCH ? 120 : 0) : 2000);
+    };
+    ["pointerdown", "mousedown", "touchstart"].forEach((ev) =>
+      board.addEventListener(ev, pickDelay, { capture: true, passive: true }),
+    );
+  }
+
+  boardSortable = new Sortable(board, {
     animation: 150,
     handle: ".list-col-header",
     filter: ".list-toggle, .fa-pen, .fa-trash, .btn",
