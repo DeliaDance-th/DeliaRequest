@@ -3436,3 +3436,57 @@ button.pl-sync-status:hover {
   user-select: none;
   font-variant-numeric: tabular-nums;
 }
+
+/* ===== แถบช่องทางการติดต่อ (ท้ายหน้าปฏิทิน) ===== */
+.contact-bar {
+  margin-top: 10px;
+  padding: 18px 16px;
+  background: var(--card-bg);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  text-align: center;
+}
+.contact-title {
+  font-weight: 700;
+  font-size: 1.05rem;
+  color: var(--dark);
+  margin-bottom: 10px;
+}
+.contact-items {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 12px;
+}
+.contact-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--bg-color);
+  color: var(--text-main);
+  text-decoration: none;
+  font-size: 0.92rem;
+  transition: background 0.2s, color 0.2s;
+}
+.contact-item i {
+  color: var(--primary);
+}
+.contact-item small {
+  color: var(--text-muted);
+}
+.contact-item:hover {
+  background: var(--primary-light);
+  color: var(--dark);
+}
+@media (max-width: 600px) {
+  .contact-items {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .contact-item {
+    justify-content: center;
+  }
+}
