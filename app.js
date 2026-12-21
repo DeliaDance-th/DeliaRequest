@@ -1109,8 +1109,8 @@ function formatTime(dtStr) {
 let userUUID = localStorage.getItem("delia_uuid") || "";
 let userName = localStorage.getItem("delia_username") || "";
 // เลขเวอร์ชันของเว็บ (โชว์มุมล่างซ้ายเฉพาะแอดมิน) — ขยับเลขทุกครั้งที่ปล่อยของใหม่
-const APP_VERSION = "1.2.0";
-const APP_BUILD = "2026-12-02";
+const APP_VERSION = "1.2.1";
+const APP_BUILD = "2026-12-21";
 
 let isAdminLoggedIn = localStorage.getItem("delia_role") === "Admin";
 let isDevLoggedIn = localStorage.getItem("delia_role") === "Developer";
