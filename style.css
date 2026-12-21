@@ -753,12 +753,24 @@ body {
 }
 .modal-close {
   position: absolute;
-  top: 15px;
-  right: 15px;
+  /* กล่องกด 36x36 ตรงกลางไอคอน (ไอคอนอยู่ตำแหน่งเดิม แต่กดง่ายขึ้นบนมือถือ) */
+  top: 12px;
+  right: 9px;
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   font-size: 1.2rem;
   color: var(--text-muted);
   cursor: pointer;
-  padding: 5px;
+  border-radius: 50%;
+  /* อยู่เหนือเนื้อหาที่มีแอนิเมชัน (เช่น ถ้วยรางวัลที่เด้ง) ไม่ให้มาบังปุ่ม */
+  z-index: 10;
+}
+.modal-close:hover {
+  background: var(--primary-light);
+  color: var(--dark);
 }
 
 .event-intro-card {
@@ -1419,7 +1431,12 @@ body {
   font-size: 1.5rem;
   color: var(--text-muted);
   cursor: pointer;
-  padding: 0 5px;
+  padding: 0;
+  min-width: 32px;
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   line-height: 1;
 }
 
