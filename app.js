@@ -292,6 +292,8 @@ const translations = {
     pool_search_none: "ไม่พบเพลงที่ตรงกับ \"{q}\"",
     move_title: "ย้ายเพลงไปที่...",
     move_top: "ขึ้นบนสุดของลิสต์นี้",
+    live_title: "มีเพลงใหม่",
+    live_new_songs: "มีคนขอเพลงเพิ่มเข้ามา {n} เพลง",
     move_insert_above: "แทรกเพลงเหนือเพลงนี้",
     list_insert_heading: "แทรกเพลงเหนือเพลงที่เลือก",
     list_insert_target: "{list} · เหนือ \"{song}\"",
@@ -726,6 +728,8 @@ const translations = {
     pool_search_none: "No songs match \"{q}\"",
     move_title: "Move song to...",
     move_top: "Move to top of this list",
+    live_title: "New songs",
+    live_new_songs: "{n} new song request(s) just came in",
     move_insert_above: "Insert a song above this one",
     list_insert_heading: "Insert above the selected song",
     list_insert_target: "{list} · above \"{song}\"",
@@ -1105,8 +1109,8 @@ function formatTime(dtStr) {
 let userUUID = localStorage.getItem("delia_uuid") || "";
 let userName = localStorage.getItem("delia_username") || "";
 // เลขเวอร์ชันของเว็บ (โชว์มุมล่างซ้ายเฉพาะแอดมิน) — ขยับเลขทุกครั้งที่ปล่อยของใหม่
-const APP_VERSION = "1.1.0";
-const APP_BUILD = "2026-12-01";
+const APP_VERSION = "1.2.0";
+const APP_BUILD = "2026-12-02";
 
 let isAdminLoggedIn = localStorage.getItem("delia_role") === "Admin";
 let isDevLoggedIn = localStorage.getItem("delia_role") === "Developer";
@@ -2070,6 +2074,7 @@ function goBackToCalendar() {
 
 function loadSongs() {
   discover.eventId = null; // เข้าหน้ารายการเพลงทุกครั้งให้สุ่มชุดการ์ดใหม่
+  songsLive.rev = null;
   const content = document.getElementById("song-list-content");
   if (!content) return;
   content.innerHTML = `<div class="loader"><i class="fa-solid fa-circle-notch fa-spin fa-2x"></i></div>`;
@@ -2079,12 +2084,98 @@ function loadSongs() {
     (res) => {
       currentSongs = fixSongIds(res);
       filterSongs();
+      songsLiveSchedule();
     },
     () => {
       content.innerHTML = `<p class="text-center text-muted">${t("err_loading")}</p>`;
+      songsLiveSchedule(SONGS_POLL_MS * 2);
     },
   );
 }
+
+// ==========================================
+// รายการเพลงแบบเรียลไทม์: ถามเซิร์ฟเวอร์ทุก SONGS_POLL_MS ระหว่างเปิดหน้ารายการเพลง
+// มีเพลงใหม่ / โหวตใหม่ / แก้ไข จากคนอื่น ก็อัปเดตหน้าจอให้เอง (ไม่ต้องรีเฟรช)
+// (หน้าจัดลิสต์มีระบบซิงก์ของตัวเองอยู่แล้ว ดู plSyncPoll)
+// ==========================================
+const SONGS_POLL_MS = 6000;
+const SONGS_POLL_LEGACY_MS = 15000; // Apps Script ยังไม่อัปเดต: ดึงทั้งรายการ เลยถามห่างขึ้น
+const songsLive = { timer: null, rev: null, legacy: false, busy: false, n: 0 };
+
+function songsLiveSchedule(ms) {
+  clearTimeout(songsLive.timer);
+  if (ms === undefined) ms = songsLive.legacy ? SONGS_POLL_LEGACY_MS : SONGS_POLL_MS;
+  songsLive.timer = setTimeout(songsLivePoll, ms);
+}
+
+function songsLiveApply(list, before) {
+  // ระหว่างรอคำตอบ เราโหวต/เพิ่มเพลงเอง (รายการเปลี่ยนไปแล้ว) ข้ามรอบนี้ ไม่งั้นหัวใจจะเด้งกลับ
+  if (!Array.isArray(list) || currentSongs !== before || pendingVotes.size) return;
+  const fresh = fixSongIds(list);
+  if (JSON.stringify(fresh) === JSON.stringify(currentSongs)) return;
+  const known = new Set(currentSongs.map((s) => s.id));
+  const added = fresh.filter((s) => !known.has(s.id) && s.status !== "AdminOnly").length;
+  currentSongs = fresh;
+  filterSongs({ quiet: true });
+  if (added) showToast(t("live_title"), t("live_new_songs", { n: added }), "info");
+}
+
+function songsLivePoll() {
+  songsLive.timer = null;
+  if (currentViewId !== "songs" || !activeEvent) return;
+  if (document.hidden) return; // กลับมาที่แท็บแล้วค่อยถามต่อ (ดู visibilitychange)
+  if (songsLive.busy) return songsLiveSchedule();
+  const eventId = activeEvent.id;
+  const before = currentSongs;
+  const stillHere = () =>
+    currentViewId === "songs" && activeEvent && activeEvent.id === eventId;
+  const fail = () => {
+    songsLive.busy = false;
+    if (stillHere()) songsLiveSchedule(SONGS_POLL_MS * 2);
+  };
+  songsLive.busy = true;
+  if (songsLive.legacy) {
+    return fetchAPI(
+      "getSongs",
+      { eventId: eventId, uuid: userUUID },
+      (res) => {
+        songsLive.busy = false;
+        if (!stillHere()) return;
+        songsLiveApply(res, before);
+        songsLiveSchedule();
+      },
+      fail,
+      true,
+    );
+  }
+  // ทุก ๆ 10 รอบ ขอรายการเต็มหนึ่งครั้ง กันกรณีมีคนแก้ชีตตรง ๆ (เลขรุ่นไม่ขยับ)
+  const full = ++songsLive.n % 10 === 0;
+  fetchAPI(
+    "getSongsLive",
+    { eventId: eventId, uuid: userUUID, knownRev: full ? null : songsLive.rev },
+    (res) => {
+      songsLive.busy = false;
+      if (!stillHere()) return;
+      if (res && res.rev) songsLive.rev = res.rev;
+      if (res && res.songs) songsLiveApply(res.songs, before);
+      songsLiveSchedule();
+    },
+    (err) => {
+      if (err === "Invalid Action") {
+        songsLive.busy = false;
+        songsLive.legacy = true;
+        if (stillHere()) songsLiveSchedule();
+        return;
+      }
+      fail();
+    },
+    true,
+  );
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && currentViewId === "songs" && activeEvent) songsLiveSchedule(300);
+});
 
 function filterSongs(opts) {
   const quiet = !!(opts && opts.quiet);

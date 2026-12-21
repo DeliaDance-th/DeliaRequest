@@ -192,6 +192,7 @@ function doPost(e) {
     switch (action) {
       case "getEvents": result = getEvents(); break;
       case "getSongs": result = getSongs(p.eventId); break;
+      case "getSongsLive": result = getSongsLive(p.eventId, p.knownRev); break;
       case "getFeedback": result = getFeedback(p.eventId); break;
       case "addSong": result = addSong(p.eventId, p.songData, p.uuid, adminFlag); break;
       case "addSongs": result = addSongs(p.eventId, p.songs, p.uuid, adminFlag); break;
@@ -236,7 +237,11 @@ function doPost(e) {
       default: throw new Error("Invalid Action");
     }
 
+    // มีการเปลี่ยนแปลงรายการเพลง: ขยับเลขรุ่น ให้หน้าเว็บที่เปิดอยู่ดึงรายการใหม่ (เรียลไทม์)
+    if (SONG_MUTATIONS[action] && p.eventId) bumpSongsRev(p.eventId);
+
     if (HARDENED && SONG_LIST_ACTIONS[action]) result = anonymizeSongs(result, p.uuid);
+    if (HARDENED && action === "getSongsLive" && result.songs) result.songs = anonymizeSongs(result.songs, p.uuid);
 
     return ContentService.createTextOutput(JSON.stringify({ success: true, data: result })).setMimeType(ContentService.MimeType.JSON);
   } catch (error) {
@@ -1153,6 +1158,45 @@ function cleanTime(v) {
   if (/^(Hook 1|Hook 2|Dance Break)$/i.test(raw.trim())) return raw;
   const n = normClock(raw);
   return n === null ? raw : n;
+}
+
+// ============================================================
+// รายการเพลงแบบเรียลไทม์: หน้าเว็บถามทุก ๆ ไม่กี่วินาทีพร้อมเลขรุ่นที่มี
+// ถ้าเลขรุ่นยังเท่าเดิม ตอบกลับสั้น ๆ ไม่ต้องอ่านชีต (ประหยัดเวลาเซิร์ฟเวอร์)
+// ============================================================
+const SONG_MUTATIONS = {
+  addSong: 1, addSongs: 1, editSong: 1, voteSong: 1, updateSongStatus: 1,
+  deleteSong: 1, deleteSongs: 1, mergeSongs: 1, applySongFixes: 1
+};
+
+function songsRevKey(eventId) {
+  return "songsRev_" + eventId;
+}
+
+function readSongsRev(eventId) {
+  const cache = CacheService.getScriptCache();
+  let rev = cache.get(songsRevKey(eventId));
+  if (!rev) {
+    // แคชหมดอายุ/ถูกล้าง: ตั้งเลขใหม่ (หน้าเว็บจะดึงรายการเต็มหนึ่งครั้ง)
+    rev = String(Date.now());
+    cache.put(songsRevKey(eventId), rev, 21600);
+  }
+  return rev;
+}
+
+function bumpSongsRev(eventId) {
+  try {
+    CacheService.getScriptCache().put(
+      songsRevKey(eventId), Date.now() + Math.random().toString(36).slice(2, 6), 21600
+    );
+  } catch (e) {}
+}
+
+function getSongsLive(eventId, knownRev) {
+  if (!eventId) throw new Error("ไม่พบข้อมูลงาน");
+  const rev = readSongsRev(eventId);
+  if (knownRev && String(knownRev) === rev) return { rev: rev, same: true };
+  return { rev: rev, songs: getSongs(eventId) };
 }
 
 function getSongs(eventId) {
